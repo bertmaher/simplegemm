@@ -1,0 +1,495 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>GPU Pipeline Simulator</title>
+    <style>
+        * {
+            box-sizing: border-box;
+            margin: 0;
+            padding: 0;
+        }
+
+        body {
+            font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Arial, sans-serif;
+            padding: 20px;
+            background: #f5f5f5;
+            line-height: 1.6;
+        }
+
+        .container {
+            max-width: 1400px;
+            margin: 0 auto;
+            background: white;
+            padding: 20px;
+            border-radius: 8px;
+            box-shadow: 0 2px 4px rgba(0,0,0,0.1);
+        }
+
+        h1 {
+            color: #333;
+            margin-bottom: 10px;
+            font-size: 24px;
+        }
+
+        .description {
+            color: #666;
+            margin-bottom: 20px;
+            font-size: 14px;
+        }
+
+        .controls {
+            display: grid;
+            grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
+            gap: 15px;
+            margin-bottom: 20px;
+            padding: 15px;
+            background: #f9f9f9;
+            border-radius: 6px;
+        }
+
+        .control-group {
+            display: flex;
+            flex-direction: column;
+        }
+
+        label {
+            font-weight: 600;
+            margin-bottom: 5px;
+            color: #555;
+            font-size: 13px;
+        }
+
+        input[type="number"] {
+            padding: 8px;
+            border: 1px solid #ddd;
+            border-radius: 4px;
+            font-size: 14px;
+        }
+
+        button {
+            padding: 12px 24px;
+            background: #007bff;
+            color: white;
+            border: none;
+            border-radius: 4px;
+            cursor: pointer;
+            font-size: 14px;
+            font-weight: 600;
+            transition: background 0.2s;
+        }
+
+        button:hover {
+            background: #0056b3;
+        }
+
+        button:active {
+            transform: translateY(1px);
+        }
+
+        .timeline-container {
+            overflow-x: auto;
+            margin-top: 20px;
+            border: 1px solid #ddd;
+            border-radius: 6px;
+            background: white;
+        }
+
+        .timeline {
+            min-width: 800px;
+            padding: 20px;
+        }
+
+        .timeline-row {
+            display: flex;
+            align-items: center;
+            margin-bottom: 8px;
+            min-height: 40px;
+        }
+
+        .timeline-label {
+            width: 120px;
+            font-weight: 600;
+            font-size: 13px;
+            color: #333;
+            flex-shrink: 0;
+        }
+
+        .timeline-bar {
+            flex: 1;
+            height: 30px;
+            position: relative;
+            background: #f0f0f0;
+            border-radius: 4px;
+            overflow: hidden;
+        }
+
+        .timeline-segment {
+            position: absolute;
+            height: 100%;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            font-size: 11px;
+            font-weight: 600;
+            color: white;
+            border-right: 1px solid rgba(255,255,255,0.3);
+            overflow: hidden;
+            white-space: nowrap;
+        }
+
+        .waiting {
+            background: #dc3545;
+        }
+
+        .working {
+            background: #28a745;
+        }
+
+        .idle {
+            background: #6c757d;
+        }
+
+        .legend {
+            display: flex;
+            gap: 20px;
+            margin-top: 20px;
+            padding: 15px;
+            background: #f9f9f9;
+            border-radius: 6px;
+            flex-wrap: wrap;
+        }
+
+        .legend-item {
+            display: flex;
+            align-items: center;
+            gap: 8px;
+            font-size: 13px;
+        }
+
+        .legend-color {
+            width: 20px;
+            height: 20px;
+            border-radius: 3px;
+        }
+
+        .stats {
+            margin-top: 20px;
+            padding: 15px;
+            background: #e7f3ff;
+            border-radius: 6px;
+            border-left: 4px solid #007bff;
+        }
+
+        .stats h3 {
+            font-size: 16px;
+            margin-bottom: 10px;
+            color: #333;
+        }
+
+        .stats-grid {
+            display: grid;
+            grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
+            gap: 10px;
+        }
+
+        .stat-item {
+            font-size: 13px;
+            color: #555;
+        }
+
+        .stat-value {
+            font-weight: 600;
+            color: #007bff;
+        }
+
+        @media (max-width: 768px) {
+            .controls {
+                grid-template-columns: 1fr;
+            }
+
+            .timeline-label {
+                width: 80px;
+                font-size: 11px;
+            }
+
+            h1 {
+                font-size: 20px;
+            }
+        }
+    </style>
+</head>
+<body>
+    <div class="container">
+        <h1>GPU Pipeline Simulator</h1>
+        <p class="description">
+            Simulates async load (producer) to MMA (consumer) pipeline with barrier synchronization.
+            Producer waits for consumer bit → loads data → sets producer bit.
+            Consumer waits for producer bit → processes → sets consumer bit.
+        </p>
+
+        <div class="controls">
+            <div class="control-group">
+                <label for="pipelineDepth">Pipeline Stages (P):</label>
+                <input type="number" id="pipelineDepth" value="4" min="1" max="16">
+            </div>
+
+            <div class="control-group">
+                <label for="iterations">Iterations (N):</label>
+                <input type="number" id="iterations" value="8" min="1" max="32">
+            </div>
+
+            <div class="control-group">
+                <label for="producerLatency">Producer Latency (cycles):</label>
+                <input type="number" id="producerLatency" value="80" min="1" max="500">
+            </div>
+
+            <div class="control-group">
+                <label for="consumerLatency">Consumer Latency (cycles):</label>
+                <input type="number" id="consumerLatency" value="64" min="1" max="500">
+            </div>
+
+            <div class="control-group">
+                <button onclick="runSimulation()">Run Simulation</button>
+            </div>
+        </div>
+
+        <div id="results"></div>
+    </div>
+
+    <script>
+        class PipelineSimulator {
+            constructor(P, N, producerLatency, consumerLatency) {
+                this.P = P; // Pipeline depth
+                this.N = N; // Number of iterations
+                this.producerLatency = producerLatency;
+                this.consumerLatency = consumerLatency;
+
+                // Barrier state for each stage
+                this.producerBits = new Array(P).fill(0);
+                this.consumerBits = new Array(P).fill(0);
+
+                // Event log
+                this.producerEvents = [];
+                this.consumerEvents = [];
+
+                this.currentTime = 0;
+            }
+
+            simulate() {
+                // Track when each producer/consumer finishes
+                let producerTasks = [];
+                let consumerTasks = [];
+
+                // Initialize: producer can start immediately
+                for (let i = 0; i < this.N; i++) {
+                    producerTasks.push({
+                        iteration: i,
+                        stage: i % this.P,
+                        startTime: null,
+                        endTime: null,
+                        waitStart: 0,
+                        waitEnd: null
+                    });
+                }
+
+                // Consumer starts after first producer finishes
+                for (let i = 0; i < this.N; i++) {
+                    consumerTasks.push({
+                        iteration: i,
+                        stage: i % this.P,
+                        startTime: null,
+                        endTime: null,
+                        waitStart: null,
+                        waitEnd: null
+                    });
+                }
+
+                // Simulate
+                let producerIdx = 0;
+                let consumerIdx = 0;
+                let time = 0;
+                let maxTime = this.N * Math.max(this.producerLatency, this.consumerLatency) * 3;
+
+                while (time < maxTime && (producerIdx < this.N || consumerIdx < this.N)) {
+                    // Check if producer can start
+                    if (producerIdx < this.N) {
+                        let ptask = producerTasks[producerIdx];
+                        if (ptask.startTime === null) {
+                            // Check if barrier is clear (consumer bit must be 0)
+                            if (this.consumerBits[ptask.stage] === 0) {
+                                ptask.waitEnd = time;
+                                ptask.startTime = time;
+                                ptask.endTime = time + this.producerLatency;
+                                this.producerEvents.push({
+                                    iteration: ptask.iteration,
+                                    stage: ptask.stage,
+                                    waitStart: ptask.waitStart,
+                                    waitEnd: ptask.waitEnd,
+                                    workStart: ptask.startTime,
+                                    workEnd: ptask.endTime
+                                });
+                            }
+                        } else if (time >= ptask.endTime) {
+                            // Producer finished, set producer bit
+                            this.producerBits[ptask.stage] = 1;
+                            producerIdx++;
+                            // Next producer starts waiting now
+                            if (producerIdx < this.N) {
+                                producerTasks[producerIdx].waitStart = time;
+                            }
+                        }
+                    }
+
+                    // Check if consumer can start
+                    if (consumerIdx < this.N) {
+                        let ctask = consumerTasks[consumerIdx];
+                        if (ctask.waitStart === null) {
+                            // Consumer starts waiting when producer bit is ready
+                            if (this.producerBits[ctask.stage] === 1) {
+                                ctask.waitStart = time;
+                            }
+                        } else if (ctask.startTime === null) {
+                            // Consumer can start working
+                            ctask.waitEnd = time;
+                            ctask.startTime = time;
+                            ctask.endTime = time + this.consumerLatency;
+                            this.consumerEvents.push({
+                                iteration: ctask.iteration,
+                                stage: ctask.stage,
+                                waitStart: ctask.waitStart,
+                                waitEnd: ctask.waitEnd,
+                                workStart: ctask.startTime,
+                                workEnd: ctask.endTime
+                            });
+                        } else if (time >= ctask.endTime) {
+                            // Consumer finished, clear barriers
+                            this.producerBits[ctask.stage] = 0;
+                            this.consumerBits[ctask.stage] = 0;
+                            consumerIdx++;
+                        }
+                    }
+
+                    time++;
+                }
+
+                this.totalTime = time;
+                return {
+                    producerEvents: this.producerEvents,
+                    consumerEvents: this.consumerEvents,
+                    totalTime: this.totalTime
+                };
+            }
+        }
+
+        function runSimulation() {
+            const P = parseInt(document.getElementById('pipelineDepth').value);
+            const N = parseInt(document.getElementById('iterations').value);
+            const producerLatency = parseInt(document.getElementById('producerLatency').value);
+            const consumerLatency = parseInt(document.getElementById('consumerLatency').value);
+
+            const sim = new PipelineSimulator(P, N, producerLatency, consumerLatency);
+            const results = sim.simulate();
+
+            visualizeResults(results, P, N);
+        }
+
+        function visualizeResults(results, P, N) {
+            const { producerEvents, consumerEvents, totalTime } = results;
+
+            let html = '<div class="timeline-container"><div class="timeline">';
+
+            // Calculate stats
+            const producerWaitTime = producerEvents.reduce((sum, e) => sum + (e.waitEnd - e.waitStart), 0);
+            const consumerWaitTime = consumerEvents.reduce((sum, e) => sum + (e.waitEnd - e.waitStart), 0);
+            const producerWorkTime = producerEvents.reduce((sum, e) => sum + (e.workEnd - e.workStart), 0);
+            const consumerWorkTime = consumerEvents.reduce((sum, e) => sum + (e.workEnd - e.workStart), 0);
+
+            // Draw producer timeline for each stage
+            for (let stage = 0; stage < P; stage++) {
+                html += `<div class="timeline-row">`;
+                html += `<div class="timeline-label">Producer S${stage}</div>`;
+                html += `<div class="timeline-bar">`;
+
+                const stageEvents = producerEvents.filter(e => e.stage === stage);
+                stageEvents.forEach(event => {
+                    const waitStart = (event.waitStart / totalTime) * 100;
+                    const waitWidth = ((event.waitEnd - event.waitStart) / totalTime) * 100;
+                    const workStart = (event.workStart / totalTime) * 100;
+                    const workWidth = ((event.workEnd - event.workStart) / totalTime) * 100;
+
+                    if (waitWidth > 0) {
+                        html += `<div class="timeline-segment waiting" style="left: ${waitStart}%; width: ${waitWidth}%" title="Wait ${event.iteration}"></div>`;
+                    }
+                    html += `<div class="timeline-segment working" style="left: ${workStart}%; width: ${workWidth}%" title="Load ${event.iteration}">L${event.iteration}</div>`;
+                });
+
+                html += `</div></div>`;
+            }
+
+            // Draw consumer timeline for each stage
+            for (let stage = 0; stage < P; stage++) {
+                html += `<div class="timeline-row">`;
+                html += `<div class="timeline-label">Consumer S${stage}</div>`;
+                html += `<div class="timeline-bar">`;
+
+                const stageEvents = consumerEvents.filter(e => e.stage === stage);
+                stageEvents.forEach(event => {
+                    const waitStart = (event.waitStart / totalTime) * 100;
+                    const waitWidth = ((event.waitEnd - event.waitStart) / totalTime) * 100;
+                    const workStart = (event.workStart / totalTime) * 100;
+                    const workWidth = ((event.workEnd - event.workStart) / totalTime) * 100;
+
+                    if (waitWidth > 0) {
+                        html += `<div class="timeline-segment waiting" style="left: ${waitStart}%; width: ${waitWidth}%" title="Wait ${event.iteration}"></div>`;
+                    }
+                    html += `<div class="timeline-segment working" style="left: ${workStart}%; width: ${workWidth}%" title="MMA ${event.iteration}">M${event.iteration}</div>`;
+                });
+
+                html += `</div></div>`;
+            }
+
+            html += '</div></div>';
+
+            // Add legend
+            html += `
+                <div class="legend">
+                    <div class="legend-item">
+                        <div class="legend-color waiting"></div>
+                        <span>Waiting on barrier</span>
+                    </div>
+                    <div class="legend-item">
+                        <div class="legend-color working"></div>
+                        <span>Working (Load/MMA)</span>
+                    </div>
+                    <div class="legend-item">
+                        <div class="legend-color idle"></div>
+                        <span>Idle</span>
+                    </div>
+                </div>
+            `;
+
+            // Add stats
+            html += `
+                <div class="stats">
+                    <h3>Performance Statistics</h3>
+                    <div class="stats-grid">
+                        <div class="stat-item">Total Time: <span class="stat-value">${totalTime} cycles</span></div>
+                        <div class="stat-item">Producer Wait: <span class="stat-value">${producerWaitTime} cycles (${(producerWaitTime/totalTime*100).toFixed(1)}%)</span></div>
+                        <div class="stat-item">Consumer Wait: <span class="stat-value">${consumerWaitTime} cycles (${(consumerWaitTime/totalTime*100).toFixed(1)}%)</span></div>
+                        <div class="stat-item">Producer Work: <span class="stat-value">${producerWorkTime} cycles</span></div>
+                        <div class="stat-item">Consumer Work: <span class="stat-value">${consumerWorkTime} cycles</span></div>
+                        <div class="stat-item">Throughput: <span class="stat-value">${(N / totalTime * 1000).toFixed(2)} iterations/1000 cycles</span></div>
+                    </div>
+                </div>
+            `;
+
+            document.getElementById('results').innerHTML = html;
+        }
+
+        // Run initial simulation on load
+        window.addEventListener('load', () => runSimulation());
+    </script>
+</body>
+</html>

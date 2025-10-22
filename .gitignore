@@ -1,0 +1,22 @@
+# Executables
+gemm
+maxreg
+demo
+hello
+
+# Build artifacts
+*.o
+*.so
+*.a
+
+# Python cache
+__pycache__/
+*.pyc
+*.pyo
+
+# Editor files
+.vscode/
+.idea/
+*.swp
+*.swo
+*~
