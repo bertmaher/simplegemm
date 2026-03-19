@@ -64,7 +64,7 @@ code quality.  From there I swept over K values from 64 to 2048.
 # Results
 
 I think I more or less succeeded.  My kernel slightly outperforms CUTLASS for
-small K and large K, and slightly underperfoms at medium K, with a geomean
+small K and large K, and slightly underperforms at medium K, with a geomean
 improvement of 2%.  Both implementations are faster than the default cuBLAS
 12.4 implementation (yes, I know I should switch to 12.8), and all those are
 faster than my Triton pingpong implementation.
@@ -209,7 +209,7 @@ python script to simulate all the stmatrix address generation and analyze it
 for bank conflicts.  Sure enough; the rectangular matrix pattern means that
 each warp is writing to conflicting banks.  Maybe you can guess what's going on
 in this screenshot of my script (hint, the pipe separated columns are the
-"naive" layout, an 8-byte padded layout, and a swizzled layout.
+"naive" layout, an 8-byte padded layout, and a swizzled layout).
 
 ![Output of stmatrix script](images/stmatrix_script.png "Output of stmatrix script")
 
@@ -230,7 +230,7 @@ has greatly improved it in the PTX 8.7 ISA manual:
 ![TMA swizzle diagram from PTX 8.7](images/tma_swizzle.png "TMA swizzle diagram from PTX 8.7")
 
 But honestly?  The docs only help so much.  Even the description in terms of
-CuTE layouts is honestly not intuitive enough for me (thought it is rigorous,
+CuTE layouts is honestly not intuitive enough for me (though it is rigorous,
 formal, and clever!).  This isn't really a knock on the docs, it's just that
 it's hard to describe this kind of stuff verbally.
 
